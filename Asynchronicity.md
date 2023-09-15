@@ -1,0 +1,44 @@
+Changing state is trivial and will not bring you an application. Most of our work nowadays is downloading and presenting data, which involves asynchronicity!
+
+
+- **exhausting**: Allows only one concurrent operation at a time, queuing the next ones.
+- **switching**: Allows only one concurrent operation at a time, cancelling current when a next one arrives.
+- **merging**: Allows multiple concurrent oparations at a time, but does not guaranteer order if output matches the order of input.
+- **concatting**: Allows multiple concurrent oparations at a time and guarantee the order of output matches the order of input.
+
+This all makes more sense with a use case. Say you develop a sign in functionality with a username input, password input and a sign in button. When the user press the sign in button, it should login, But when the user press the sign in button twice... What should happen? Usually switching is the right behavior. It cancels the running sign in and starts a new one.
+
+Another example; say you build feed-like list with pagination. Loading more can not happen when it is already loading, so `Behavior.exhausting` is your friend. 
+
+Lets look at a real world example of the login functionality.
+
+```kotlin
+data class Credentials(val name: String, val pass: String)
+
+@JvmInline value class Token(val value: String?)
+
+data class State(val isSigningIn: Async<Credentials, Token> = Async.Idle())
+```
+
+Within our state we define `Async` with `Credentials` of the input for each asynchronous work and `Token` as the result. Give it a default value the represents it being idle. Next we need to create actions that can trigger the asynchronous work.
+
+```kotlin
+class Actions(scope: CoroutineScope, focus: FocusedLens<*, State>) {
+    private val signInActions = focus
+        .compose(lensOf(State::isSigningIn, { copy(isSigningIn = it) })) // 1
+        .toAsyncActions(
+            scope, // 2
+            Behavior.switching(suspension = { Token("MyPrettyToken") }) // 3
+        )
+
+    fun signIn(name: String, pass: String) = // 4
+        signInActions.start(Credentials(name, pass)) 
+}
+```
+
+1. Just composing to the desired property. This will return a `FocusedLens<*, Async<Credentials, Token>>`. There is an extension function that converts this into an interface with the methods necessary to control asynchronous work. See `Action` for reference.
+2. Apply a `Coroutinescope` on which the asynchronous work is started on and where it receives its result. Note this is NOT the thread where asynchronous work is being done!
+3. The behavior the asynchronous work is executed in. Note the `suspension =` is used for wrapping a `suspend fun`. There is also `flow =` for wrapping `Flow<T>` operations, but more on those later. 
+3. Expose a simple action to be used in the app/UI side.  This will call the `Async.start` function and any subsequent calls will cancel running work, if anything was running. 
+
+NOTE that we created the `signInActions` property to cache the return `Actions`. It is very important that you do so. Internally it uses an active `Channel`, which needs to be disposed of before abandoning the property.
