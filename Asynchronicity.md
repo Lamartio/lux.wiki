@@ -10,7 +10,9 @@ This all makes more sense with a use case. Say you develop a sign in functionali
 
 Another example; say you build feed-like list with pagination. Loading more can not happen when it is already loading, so `Behavior.exhausting` is your friend. 
 
-Lets look at a real world example of the login functionality.
+# Async
+// explain async
+Let's look at a real world example of a login functionality.
 
 ```kotlin
 data class Credentials(val name: String, val pass: String)
@@ -42,3 +44,7 @@ class Actions(scope: CoroutineScope, focus: FocusedLens<*, State>) {
 3. Expose a simple action to be used in the app/UI side.  This will call the `Async.start` function and any subsequent calls will cancel running work, if anything was running. 
 
 NOTE that we created the `signInActions` property to cache the return `Actions`. It is very important that you do so. Internally it uses an active `Channel`, which needs to be disposed of before abandoning the property.
+
+# Stream
+
+# 
