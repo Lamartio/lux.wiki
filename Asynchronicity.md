@@ -82,6 +82,70 @@ fun signInTest() = runTest {
 ```
 
 # Stream
+The `Async` is useful for a suspension function, or in other words: something that emits exactly 1 value over time. Yet with Coroutines it is possible to emit multiple values over time with the use of `Flow<T>`. For this case Lux contains a helper called `Stream`, which is essentially a placeholder for an `Async<T, Unit>` for representing the state of the flow and the result of the last emissions of the flow.
 
+```kotlin 
+private fun `what is a stream`(stream: Stream<String, Int>) {
+    val state: Async<String, Unit> = stream.state
+    val result: Int? = stream.result
+}
+```
+
+Very similar to managing an `Async`, we just need compose our state to property of `Stream` and call `toStreamActions`. There we can specify the behavior, but instead of applying a suspend function, we give it a function that returns a `Flow`.
+
+```kotlin
+data class State(val clock: Stream<Unit, Int>)
+
+class Actions(val scope: CoroutineScope, val focus: FocusedLens<*, State>) {
+    private val actions = focus
+        .compose(lensOf(State::clock, { copy(clock = it) }))
+        .toStreamActions(
+            scope,
+            Behavior.switching(flow = { 1.until(Int.MAX_VALUE).asFlow().onEach { delay(1000) } })
+        )
+
+    fun start() = actions.start(Unit)
+    fun stop() = actions.stop()
+}
+```
+
+Notice that main difference between `Behavior.switching(flow = ...)` `Behavior.switching(suspension = ...)` is the parameter name? It is possible to give a Stream a suspend function as well it is possible to `Async` a Flow. It is not typical, but there are cases this can be desirable. 
+
+If these actions would `start()` it will change the `Stream.state` to `Executing` and after a second the `Stream.result` would become 0 and each other second the result would increment.
 
 # Side effects
+
+In the example below we want to call the news as soon we catched a name-worthy fish. As soon the state changed from `Executing` to `Success`, we send the worthy name to the `callTheNews`.
+
+```kotlin
+object Bait
+
+@JvmInline
+value class Fish(val name: String?)
+
+data class State(val catchingFish: Async<Bait, Fish> = Async.Idle())
+
+class Actions(scope: CoroutineScope, val focus: FocusedLens<*, State>, val callTheNews: (name: String) -> Unit) {
+    private val actions = focus
+        .compose(lensOf(State::catchingFish, { copy(catchingFish = it) }))
+        .toAsyncActions(
+            scope,
+            Behavior.switching(suspension = {
+                when (Random.nextBoolean()) {
+                    true -> Fish("Nemo")
+                    false -> Fish(null)
+                }
+            }),
+            effect = { flow ->
+                flow
+                    .record() // Creates a pair of the last two states
+                    .onEach { (previous, next) ->
+                        if (previous is Async.Executing && next is Async.Success)
+                            next.result.name?.let(callTheNews)
+                    }
+            }
+        )
+
+    fun catch() = actions.start(Bait)
+}
+```
