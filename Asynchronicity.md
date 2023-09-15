@@ -68,6 +68,7 @@ fun signInTest() = runTest {
         machine.map { it.isSigningIn }.toList(result)
     }
 
+    machine.actions.signIn("namey", "passey")
     advanceUntilIdle() // wait for signIn and all emissions of the `Flow` 
     job.cancel() // cancel the Action mechanism and the gathering of `result`
 
