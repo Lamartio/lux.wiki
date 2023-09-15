@@ -138,7 +138,7 @@ class Actions(scope: CoroutineScope, val focus: FocusedLens<*, State>, val callT
             }),
             effect = { flow ->
                 flow
-                    .record() // Creates a pair of the last two states
+                    .record() // Creates a pair of the last two emissions
                     .onEach { (previous, next) ->
                         if (previous is Async.Executing && next is Async.Success)
                             next.result.name?.let(callTheNews)
