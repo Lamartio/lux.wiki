@@ -53,6 +53,8 @@ class Actions(scope: CoroutineScope, api: AwesomeApi, focus: FocusedLens<State, 
 
 NOTE that we created the `signInActions` property to cache the returned `Actions`. It is very important that you do so. Internally it uses an active `Channel`, which needs to be disposed of before abandoning the property. Use `Actions.cancel` or cancel the owning `CoroutineScope`.
 
+For completeness sake; lets run a test that proves above code is actually working.
+
 ```kotlin
 @Test
 fun signInTest() = runTest {
@@ -80,3 +82,6 @@ fun signInTest() = runTest {
 ```
 
 # Stream
+
+
+# Side effects
