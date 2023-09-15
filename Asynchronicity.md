@@ -11,7 +11,8 @@ This all makes more sense with a use case. Say you develop a sign in functionali
 Another example; say you build feed-like list with pagination. Loading more can not happen when it is already loading, so `Behavior.exhausting` is your friend. 
 
 # Async
-// explain async
+An `Async` is a representation of the 4 states asynchronous work can be int: `idle`, `executing`, `success` or `failure`. 
+
 Let's look at a real world example of a login functionality.
 
 ```kotlin
@@ -25,12 +26,19 @@ data class State(val isSigningIn: Async<Credentials, Token> = Async.Idle())
 Within our state we define `Async` with `Credentials` of the input for each asynchronous work and `Token` as the result. Give it a default value the represents it being idle. Next we need to create actions that can trigger the asynchronous work.
 
 ```kotlin
-class Actions(scope: CoroutineScope, focus: FocusedLens<*, State>) {
+class AwesomeApi {
+   suspend fun signIn(credentials: Credentials): Token {
+       delay(2000)
+       return Token("MyPrettyToken")
+   }
+}
+
+class Actions(scope: CoroutineScope, api: AwesomeApi, focus: FocusedLens<State, State>) {
     private val signInActions = focus
         .compose(lensOf(State::isSigningIn, { copy(isSigningIn = it) })) // 1
         .toAsyncActions(
             scope, // 2
-            Behavior.switching(suspension = { Token("MyPrettyToken") }) // 3
+            Behavior.switching(suspension = { api.signIn(it) }) // 3
         )
 
     fun signIn(name: String, pass: String) = // 4
@@ -43,8 +51,31 @@ class Actions(scope: CoroutineScope, focus: FocusedLens<*, State>) {
 3. The behavior the asynchronous work is executed in. Note the `suspension =` is used for wrapping a `suspend fun`. There is also `flow =` for wrapping `Flow<T>` operations, but more on those later. 
 3. Expose a simple action to be used in the app/UI side.  This will call the `Async.start` function and any subsequent calls will cancel running work, if anything was running. 
 
-NOTE that we created the `signInActions` property to cache the return `Actions`. It is very important that you do so. Internally it uses an active `Channel`, which needs to be disposed of before abandoning the property.
+NOTE that we created the `signInActions` property to cache the returned `Actions`. It is very important that you do so. Internally it uses an active `Channel`, which needs to be disposed of before abandoning the property. Use `Actions.cancel` or cancel the owning `CoroutineScope`.
+
+```kotlin
+@Test
+fun signInTest() = runTest {
+    val job = Job()
+    val machine = Machine(
+        value = State(),
+        actionsFactory = { scope, focus -> Actions(scope, AwesomeApi(), focus) },
+        scope = this + job
+    )
+    val result = mutableListOf<Async<Credentials, Token>>()
+
+    launch(job) {
+        machine.map { it.isSigningIn }.toList(result)
+    }
+
+    advanceUntilIdle() // wait for signIn and all emissions of the `Flow` 
+    job.cancel() // cancel the Action mechanism and the gathering of `result`
+
+    assertEquals(result.size, 3)
+    assertTrue(result[0] is Async.Idle)
+    assertTrue(result[1] is Async.Executing)
+    assertTrue(result[2] is Async.Success)
+}    
+```
 
 # Stream
-
-# 
